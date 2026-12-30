@@ -1,4 +1,6 @@
 *.log
+JobHunter_Project_Plan_for_Copilot.md
+JobHunter_Manual_Book.md
 .DS_Store
 .env
 .env.backup

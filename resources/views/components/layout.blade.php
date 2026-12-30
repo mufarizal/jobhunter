@@ -19,6 +19,11 @@
                 @auth
                     <div class="flex items-center gap-4">
                         <a href="{{ route('cvs.index') }}" class="hidden text-sm font-medium text-slate-700 hover:text-slate-950 sm:inline">CV Saya</a>
+                        <a href="{{ route('discovery.index') }}" class="hidden text-sm font-medium text-slate-700 hover:text-slate-950 sm:inline">Pencarian</a>
+                        <a href="{{ route('jobs.index') }}" class="hidden text-sm font-medium text-slate-700 hover:text-slate-950 sm:inline">Lowongan</a>
+                        <a href="{{ route('ai.documents.index') }}" class="hidden text-sm font-medium text-slate-700 hover:text-slate-950 sm:inline">Draf</a>
+                        <a href="{{ route('applications.index') }}" class="hidden text-sm font-medium text-slate-700 hover:text-slate-950 sm:inline">Lamaran</a>
+                        <a href="{{ route('connected-browser.index') }}" class="hidden text-sm font-medium text-slate-700 hover:text-slate-950 sm:inline">Browser</a>
                         <span class="hidden text-sm text-slate-600 sm:inline">{{ auth()->user()->name }}</span>
                         <form method="POST" action="{{ route('logout') }}">
                             @csrf
