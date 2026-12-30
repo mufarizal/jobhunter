@@ -3,6 +3,11 @@
 use App\Models\User;
 
 return [
+    'jobhunter' => [
+        'email' => env('JOBHUNTER_LOGIN_EMAIL', 'admin@jobhunter.local'),
+        'password' => env('JOBHUNTER_LOGIN_PASSWORD'),
+        'name' => env('JOBHUNTER_LOGIN_NAME', 'JobHunter'),
+    ],
 
     /*
     |--------------------------------------------------------------------------
