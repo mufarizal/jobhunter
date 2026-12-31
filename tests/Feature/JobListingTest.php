@@ -69,6 +69,42 @@ test('job list filters search location and work type', function () {
         ->assertDontSee('PHP Developer');
 });
 
+test('job listing sorts keep missing publication dates after dated jobs', function () {
+    $user = User::factory()->create();
+    JobListing::create([
+        'title' => 'Newest Job',
+        'company' => 'Example Ltd',
+        'description' => 'Recent role.',
+        'fingerprint' => 'newest-job',
+        'published_at' => '2026-12-30 10:00:00',
+    ]);
+    JobListing::create([
+        'title' => 'Oldest Job',
+        'company' => 'Example Ltd',
+        'description' => 'Older role.',
+        'fingerprint' => 'oldest-job',
+        'published_at' => '2026-12-20 10:00:00',
+    ]);
+    JobListing::create([
+        'title' => 'Undated Job',
+        'company' => 'Example Ltd',
+        'description' => 'Unpublished date role.',
+        'fingerprint' => 'undated-job',
+    ]);
+
+    foreach ([
+        '' => ['Newest Job', 'Oldest Job', 'Undated Job'],
+        'oldest' => ['Oldest Job', 'Newest Job', 'Undated Job'],
+        'company' => ['Newest Job', 'Oldest Job', 'Undated Job'],
+        'score' => ['Newest Job', 'Oldest Job', 'Undated Job'],
+    ] as $sort => $expectedOrder) {
+        $this->actingAs($user)
+            ->get(route('jobs.index', $sort === '' ? [] : ['sort' => $sort]))
+            ->assertOk()
+            ->assertSeeInOrder($expectedOrder);
+    }
+});
+
 test('job detail displays source application link and owner match only', function () {
     $owner = User::factory()->create();
     $otherUser = User::factory()->create();

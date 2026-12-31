@@ -2,19 +2,33 @@
 
 namespace App\Services\JobDiscovery;
 
-use App\Contracts\JobSourceConnector;
 use Illuminate\Support\Facades\Http;
 use RuntimeException;
 
-class RemotiveConnector implements JobSourceConnector
+class RemotiveConnector extends AbstractJobSourceConnector
 {
-    public function search(array $keywords, array $locations): array
+    public function sourceName(): string
     {
-        $baseUrl = 'https://remotive.com/api/remote-jobs';
+        return 'Remotive';
+    }
+
+    public function sourceType(): string
+    {
+        return 'remotive_public_api';
+    }
+
+    public function sourceUrl(): string
+    {
+        return 'https://remotive.com/api/remote-jobs';
+    }
+
+    public function search(array $keywords, array $locations, array $workPreferences = []): array
+    {
         $response = Http::connectTimeout(5)
             ->timeout(15)
             ->acceptJson()
-            ->get($baseUrl, ['limit' => 100]);
+            ->withHeaders(['User-Agent' => 'JobHunter/1.0'])
+            ->get($this->sourceUrl(), ['limit' => 100]);
 
         if (! $response->successful()) {
             throw new RuntimeException('Remotive returned HTTP '.$response->status());
@@ -37,29 +51,35 @@ class RemotiveConnector implements JobSourceConnector
             $company = trim((string) ($job['company_name'] ?? ''));
             $sourceUrl = trim((string) ($job['url'] ?? ''));
 
-            if ($title === '' || $company === '' || $sourceUrl === '') {
+            if ($title === '' || $company === '' || ! $this->isValidSourceUrl($sourceUrl)) {
                 continue;
             }
 
             $description = $this->plainText((string) ($job['description'] ?? ''));
             $location = $this->normalizeLocation((string) ($job['candidate_required_location'] ?? ''), $locations);
+            $workType = 'Remote';
 
-            if (! $this->matchesPreferences($title.' '.$description, $keywords)) {
+            if (! $this->matchesPreferences(
+                $this->searchableText([$title, $company, $description, $job['category'] ?? '']),
+                $keywords,
+                $workPreferences,
+                $workType,
+            )) {
                 continue;
             }
 
             $normalized[] = [
-                'external_id' => (string) ($job['id'] ?? ''),
+                'external_id' => (string) ($job['id'] ?? $sourceUrl),
                 'source_url' => $sourceUrl,
                 'title' => $title,
                 'company' => $company,
                 'location' => $location,
                 'description' => $description,
-                'work_type' => $this->normalizeWorkType((string) ($job['job_type'] ?? '')),
+                'work_type' => $workType,
                 'salary_min' => null,
                 'salary_max' => null,
                 'salary_currency' => null,
-                'published_at' => $job['publication_date'] ?? null,
+                'published_at' => $this->normalizePublishedAt($job['publication_date'] ?? null),
                 'application_method' => 'third_party_link',
                 'retrieved_at' => now(),
                 'raw_metadata' => $job,
@@ -67,57 +87,5 @@ class RemotiveConnector implements JobSourceConnector
         }
 
         return $normalized;
-    }
-
-    /**
-     * @param  array<string>  $keywords
-     */
-    private function matchesPreferences(string $text, array $keywords): bool
-    {
-        if ($keywords === []) {
-            return true;
-        }
-
-        $text = mb_strtolower($text);
-
-        foreach ($keywords as $keyword) {
-            if (str_contains($text, mb_strtolower($keyword))) {
-                return true;
-            }
-        }
-
-        return false;
-    }
-
-    /**
-     * @param  array<string>  $locations
-     */
-    private function normalizeLocation(string $sourceLocation, array $locations): ?string
-    {
-        if ($sourceLocation === '') {
-            return null;
-        }
-
-        $sourceLocationLower = mb_strtolower($sourceLocation);
-
-        foreach ($locations as $location) {
-            if (str_contains($sourceLocationLower, mb_strtolower($location))) {
-                return $location;
-            }
-        }
-
-        return $sourceLocation;
-    }
-
-    private function normalizeWorkType(string $jobType): ?string
-    {
-        return 'Remote';
-    }
-
-    private function plainText(string $html): string
-    {
-        $text = html_entity_decode(strip_tags($html), ENT_QUOTES | ENT_HTML5, 'UTF-8');
-
-        return trim(preg_replace('/\s+/', ' ', $text) ?: '');
     }
 }

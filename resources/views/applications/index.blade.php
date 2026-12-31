@@ -70,7 +70,7 @@
                         <div class="mt-2 grid gap-1">
                             @foreach ($application->statusHistories->sortByDesc('changed_at') as $history)
                                 <p class="text-xs text-slate-600">
-                                    {{ $history->changed_at->format('d M Y H:i') }} —
+                                    {{ $history->changed_at->copy()->timezone(config('app.display_timezone'))->format('d M Y H:i T') }} —
                                     {{ $history->old_status ? ucfirst($history->old_status).' → ' : '' }}{{ ucfirst($history->new_status) }}
                                 </p>
                             @endforeach

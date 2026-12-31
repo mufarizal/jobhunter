@@ -47,7 +47,7 @@
                 <div class="mt-4 grid gap-3">
                     @forelse ($latestRuns as $run)
                         <div class="rounded-lg border border-slate-200 p-4">
-                            <p class="text-sm font-medium">{{ $run->started_at->format('d M Y H:i') }} · {{ ucfirst($run->status) }}</p>
+                            <p class="text-sm font-medium">{{ $run->started_at->copy()->timezone(config('app.display_timezone'))->format('d M Y H:i T') }} · {{ ucfirst($run->status) }}</p>
                             <p class="mt-1 text-sm text-slate-600">{{ $run->result_count }} hasil diproses</p>
                         </div>
                     @empty

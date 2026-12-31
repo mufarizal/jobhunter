@@ -9,11 +9,16 @@ use App\Models\SearchLocation;
 use App\Models\SearchRun;
 use App\Models\User;
 use App\Models\UserPreference;
+use App\Services\JobDiscovery\ArbeitnowConnector;
+use App\Services\JobDiscovery\JobicyConnector;
 use App\Services\JobDiscovery\JobListingImportService;
+use App\Services\JobDiscovery\RemoteOkConnector;
 use App\Services\JobDiscovery\RemotiveConnector;
+use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
+use RuntimeException;
 
 pest()->use(RefreshDatabase::class);
 
@@ -79,6 +84,54 @@ test('manual search imports normalized remote jobs and creates history', functio
                 'description' => '<p>Build Laravel applications in PHP.</p>',
             ]],
         ]),
+        'https://jobicy.com/api/v2/remote-jobs*' => Http::response([
+            'jobs' => [
+                [
+                    'id' => 124,
+                    'url' => 'https://jobicy.com/jobs/124',
+                    'jobTitle' => 'Laravel Engineer',
+                    'companyName' => 'Jobicy Ltd',
+                    'jobGeo' => 'Worldwide',
+                    'jobType' => ['full-time'],
+                    'pubDate' => '2026-12-31T02:05:48+00:00',
+                    'jobDescription' => '<p>Build Laravel applications.</p>',
+                ],
+                [
+                    'id' => 125,
+                    'url' => 'javascript:alert(1)',
+                    'jobTitle' => 'Laravel Engineer',
+                    'companyName' => 'Unsafe Ltd',
+                    'jobDescription' => 'Build Laravel applications.',
+                ],
+            ],
+        ]),
+        'https://www.arbeitnow.com/api/job-board-api' => Http::response([
+            'data' => [[
+                'slug' => 'arbeitnow-126',
+                'url' => 'https://www.arbeitnow.com/view/126',
+                'title' => 'Laravel Analyst',
+                'company_name' => 'Arbeitnow Ltd',
+                'location' => 'Remote',
+                'remote' => true,
+                'created_at' => 1798689316,
+                'description' => '<p>Build Laravel applications.</p>',
+                'tags' => ['PHP'],
+            ]],
+        ]),
+        'https://remoteok.com/api' => Http::response([
+            ['legal' => 'Remote OK API usage terms'],
+            [
+                'id' => 127,
+                'url' => 'https://remoteok.com/remote-jobs/127',
+                'position' => 'Laravel Specialist',
+                'company' => 'Remote OK Ltd',
+                'location' => 'Worldwide',
+                'date' => '2026-12-30T00:00:00+00:00',
+                'epoch' => '1798689316',
+                'description' => '<p>Build Laravel applications.</p>',
+                'tags' => ['PHP'],
+            ],
+        ]),
     ]);
 
     $user = User::factory()->create();
@@ -103,7 +156,13 @@ test('manual search imports normalized remote jobs and creates history', functio
     expect($run->status)->toBe('queued');
 
     $job = new RunScheduledJobDiscovery($user->id, $run->id);
-    $job->handle(new RemotiveConnector, app(JobListingImportService::class));
+    $job->handle(
+        new RemotiveConnector,
+        new JobicyConnector,
+        new ArbeitnowConnector,
+        new RemoteOkConnector,
+        app(JobListingImportService::class),
+    );
 
     $listing = JobListing::query()->where('title', 'Laravel Developer')->firstOrFail();
     expect($listing->company)->toBe('Example Ltd')
@@ -112,7 +171,7 @@ test('manual search imports normalized remote jobs and creates history', functio
 
     $run = SearchRun::query()->whereBelongsTo($user)->firstOrFail();
     expect($run->status)->toBe('completed')
-        ->and($run->result_count)->toBe(1);
+        ->and($run->result_count)->toBe(4);
 
     $sourceListing = JobSourceListing::query()
         ->where('job_listing_id', $listing->id)
@@ -121,7 +180,108 @@ test('manual search imports normalized remote jobs and creates history', functio
         ->and($sourceListing->external_id)->toBe('123')
         ->and($sourceListing->retrieved_at)->not->toBeNull();
 
+    expect(JobListing::query()->where('title', 'Laravel Engineer')->firstOrFail()->published_at->format('Y-m-d H:i:s'))
+        ->toBe('2026-12-31 02:05:48')
+        ->and(JobListing::query()->where('title', 'Laravel Analyst')->firstOrFail()->published_at->format('Y-m-d H:i:s'))
+        ->toBe('2026-12-31 03:55:16')
+        ->and(JobListing::query()->where('title', 'Laravel Specialist')->firstOrFail()->published_at->format('Y-m-d H:i:s'))
+        ->toBe('2026-12-31 03:55:16')
+        ->and(JobListing::query()->count())->toBe(4);
+
     Http::assertSent(fn ($request) => str_starts_with($request->url(), 'https://remotive.com/api/remote-jobs'));
+    Http::assertSent(fn ($request) => str_starts_with($request->url(), 'https://jobicy.com/api/v2/remote-jobs'));
+    Http::assertSent(fn ($request) => $request->url() === 'https://www.arbeitnow.com/api/job-board-api');
+    Http::assertSent(fn ($request) => $request->url() === 'https://remoteok.com/api');
+});
+
+test('discovery completes with successful sources when another source fails', function () {
+    Http::preventStrayRequests();
+    Http::fake([
+        'https://remotive.com/api/remote-jobs*' => Http::response([], 503),
+        'https://jobicy.com/api/v2/remote-jobs*' => Http::response([
+            'jobs' => [[
+                'id' => 128,
+                'url' => 'https://jobicy.com/jobs/128',
+                'jobTitle' => 'Laravel Developer',
+                'companyName' => 'Jobicy Ltd',
+                'jobGeo' => 'Worldwide',
+                'jobDescription' => 'Build Laravel applications.',
+            ]],
+        ]),
+        'https://www.arbeitnow.com/api/job-board-api' => Http::response([], 503),
+        'https://remoteok.com/api' => Http::response([], 503),
+    ]);
+
+    $user = User::factory()->create();
+    SearchKeyword::create(['user_id' => $user->id, 'keyword' => 'Laravel', 'is_active' => true]);
+    $run = SearchRun::create([
+        'user_id' => $user->id,
+        'started_at' => now(),
+        'status' => 'queued',
+        'result_count' => 0,
+    ]);
+
+    (new RunScheduledJobDiscovery($user->id, $run->id))->handle(
+        new RemotiveConnector,
+        new JobicyConnector,
+        new ArbeitnowConnector,
+        new RemoteOkConnector,
+        app(JobListingImportService::class),
+    );
+
+    $run->refresh();
+    expect($run->status)->toBe('completed')
+        ->and($run->result_count)->toBe(1)
+        ->and($run->error_summary)->toContain('Remotive returned HTTP 503')
+        ->and($run->error_summary)->toContain('Arbeitnow returned HTTP 503')
+        ->and($run->error_summary)->toContain('Remote OK returned HTTP 503');
+});
+
+test('discovery fails when all enabled sources fail', function () {
+    Http::preventStrayRequests();
+    Http::fake([
+        'https://remotive.com/api/remote-jobs*' => Http::response([], 503),
+        'https://jobicy.com/api/v2/remote-jobs*' => Http::response([], 503),
+        'https://www.arbeitnow.com/api/job-board-api' => Http::response([], 503),
+        'https://remoteok.com/api' => Http::response([], 503),
+    ]);
+
+    $user = User::factory()->create();
+    $run = SearchRun::create([
+        'user_id' => $user->id,
+        'started_at' => now(),
+        'status' => 'queued',
+        'result_count' => 0,
+    ]);
+
+    expect(fn () => (new RunScheduledJobDiscovery($user->id, $run->id))->handle(
+        new RemotiveConnector,
+        new JobicyConnector,
+        new ArbeitnowConnector,
+        new RemoteOkConnector,
+        app(JobListingImportService::class),
+    ))->toThrow(RuntimeException::class, 'All enabled job sources failed');
+
+    $run->refresh();
+    expect($run->status)->toBe('failed')
+        ->and($run->finished_at)->not->toBeNull()
+        ->and($run->error_summary)->toContain('Remotive returned HTTP 503');
+});
+
+test('discovery history displays timestamps in the configured timezone', function () {
+    $user = User::factory()->create();
+    $this->travelTo(CarbonImmutable::parse('2026-12-31 06:00:00', 'UTC'));
+    SearchRun::create([
+        'user_id' => $user->id,
+        'started_at' => CarbonImmutable::parse('2026-12-31 06:00:00', 'UTC'),
+        'status' => 'completed',
+        'result_count' => 1,
+    ]);
+
+    $this->actingAs($user)
+        ->get(route('discovery.index'))
+        ->assertOk()
+        ->assertSee('31 Dec 2026 13:00 WIB');
 });
 
 test('deduplicates normalized jobs across repeated searches', function () {

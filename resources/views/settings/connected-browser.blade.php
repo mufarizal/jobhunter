@@ -29,7 +29,7 @@
                             <p class="mt-1 text-xs text-slate-600">
                                 Status: {{ $session->status }}
                                 @if ($session->expires_at)
-                                    · Berakhir {{ $session->expires_at->format('d M Y H:i') }}
+                                    · Berakhir {{ $session->expires_at->copy()->timezone(config('app.display_timezone'))->format('d M Y H:i T') }}
                                 @endif
                             </p>
                         </div>

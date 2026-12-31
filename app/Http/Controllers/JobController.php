@@ -44,12 +44,12 @@ class JobController extends Controller
 
         $sort = $request->string('sort')->toString();
         match ($sort) {
-            'company' => $query->orderBy('company')->orderByDesc('published_at'),
+            'company' => $query->orderBy('company')->orderByRaw('published_at IS NULL')->orderByDesc('published_at'),
             'score' => $query->orderByDesc(DB::raw(
                 '(SELECT COALESCE(MAX(job_matches.score), -1) FROM job_matches WHERE job_matches.job_listing_id = job_listings.id)'
-            )),
-            'oldest' => $query->oldest('published_at'),
-            default => $query->latest('published_at'),
+            ))->orderByRaw('published_at IS NULL')->orderByDesc('published_at'),
+            'oldest' => $query->orderByRaw('published_at IS NULL')->oldest('published_at'),
+            default => $query->orderByRaw('published_at IS NULL')->latest('published_at'),
         };
 
         $jobs = $query->paginate(15)->withQueryString();

@@ -15,5 +15,6 @@ Schedule::command('discovery:run-due')
 
 Schedule::command('backup:create')
     ->dailyAt('02:00')
+    ->timezone(config('app.display_timezone'))
     ->withoutOverlapping(180)
     ->onOneServer();

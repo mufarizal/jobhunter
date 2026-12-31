@@ -101,7 +101,7 @@
         <div class="flex flex-wrap items-center justify-between gap-4">
             <div>
                 <h2 class="text-lg font-semibold">Pencarian manual</h2>
-                <p class="mt-1 text-sm text-slate-600">Sumber aktif: Remotive public API.</p>
+                <p class="mt-1 text-sm text-slate-600">Sumber terintegrasi: Remotive, Jobicy, Arbeitnow, dan Remote OK.</p>
             </div>
             <form method="POST" action="{{ route('discovery.search') }}">
                 @csrf
@@ -117,7 +117,7 @@
         <div class="mt-3 overflow-hidden rounded-xl border border-slate-200 bg-white">
             @forelse ($runs as $run)
                 <div class="grid gap-2 border-b border-slate-100 px-5 py-4 last:border-0 sm:grid-cols-4 sm:items-center">
-                    <span class="text-sm font-medium">{{ $run->started_at->format('d M Y H:i') }}</span>
+                    <span class="text-sm font-medium">{{ $run->started_at->copy()->timezone(config('app.display_timezone'))->format('d M Y H:i T') }}</span>
                     <span class="text-sm text-slate-600">{{ $run->status }}</span>
                     <span class="text-sm text-slate-600">{{ $run->result_count }} hasil diproses</span>
                     <span class="text-sm text-red-600">{{ $run->error_summary ?: '' }}</span>
