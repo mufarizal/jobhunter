@@ -29,6 +29,13 @@ return [
     */
 
     'disks' => [
+        'backups' => [
+            'driver' => 'local',
+            'root' => storage_path('app/private/backups'),
+            'serve' => false,
+            'throw' => true,
+            'report' => false,
+        ],
         'cvs' => [
             'driver' => 'local',
             'root' => storage_path('app/private/cvs'),

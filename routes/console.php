@@ -12,3 +12,8 @@ Schedule::command('discovery:run-due')
     ->hourly()
     ->withoutOverlapping(30)
     ->onOneServer();
+
+Schedule::command('backup:create')
+    ->dailyAt('02:00')
+    ->withoutOverlapping(180)
+    ->onOneServer();

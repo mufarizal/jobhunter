@@ -1,0 +1,17 @@
+.git
+.env
+.env.*
+.copilot
+.claude
+.codex
+.idea
+.vscode
+node_modules
+vendor
+storage/framework/cache/*
+storage/framework/sessions/*
+storage/framework/views/*
+storage/logs/*
+public/build
+JobHunter_Project_Plan_for_Copilot.md
+JobHunter_Manual_Book.md
